@@ -113,3 +113,18 @@ fun caps_unsupported(feature: Str) -> Status [
     ]
     end status_ok()
 ]
+
+!! Jedna linia z nazwami wlaczonych zdolnosci, rozdzielonymi spacja (polecenie `caps`, log startowy).
+fun volcan_caps_line() -> Str [
+    let names = caps_list()
+    let out = ""
+    let i = 0
+    while i < names.len() [
+        if i > 0 [
+            out = out + " "
+        ]
+        out = out + names[i].clone()
+        i = i + 1
+    ]
+    end out
+]
