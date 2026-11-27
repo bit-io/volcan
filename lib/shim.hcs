@@ -4651,7 +4651,7 @@ fun volcan_shim_link() -> Int [
             }
             case 2:
             {
-                if (payload.find('[') == std::string::npos)
+                if (payload.find((char)0x5b) == std::string::npos)
                 {
                     i3_send(c, type, "{\"success\":false}");
                     return;
