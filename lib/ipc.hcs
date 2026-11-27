@@ -57,3 +57,21 @@ fun ipc_word(line: Str, n: Int) -> Str [
     ]
     end ""
 ]
+
+!! Zamienia biezace polaczenie w subskrypcje: klient dostaje "ok", a potem kazda linie z ipc_publish.
+!! Zwraca false, gdy shim nie ma subskrypcji (CAP_IPC_SUBSCRIBE) albo nie ma biezacego polaczenia.
+fun ipc_subscribe() -> Bool [
+    end ffi_ipc_subscribe() == 1
+]
+
+!! Wysyla linie do wszystkich subskrybentow; zwraca liczbe odbiorcow, ktorzy ja dostali.
+fun ipc_publish(line: Str) -> Int [
+    ffi_buf_clear(0)
+    text_push(0, line)
+    end ffi_ipc_publish()
+]
+
+!! Liczba zywych subskrybentow.
+fun ipc_subscriber_count() -> Int [
+    end ffi_ipc_subscribers()
+]
