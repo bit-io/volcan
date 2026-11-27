@@ -85,3 +85,44 @@ fun config_list_has(key: Str, item: Str) -> Bool [
     ]
     end false
 ]
+
+!! Ustawia klucz tylko wtedy, gdy go jeszcze nie ma (wartosc z kodu jest slabsza niz plik konfiguracyjny).
+!! Zwraca true, gdy klucz zostal ustawiony.
+fun config_default(key: Str, value: Str) -> Bool [
+    if config_has(key) [
+        end false
+    ]
+    config_set(key, value)
+    end true
+]
+
+!! Dopisuje wartosc jako kolejny klucz numerowany `prefiks.N` (N od 1, pierwszy wolny numer), jak bind.N, rule.N,
+!! output.N. Zwraca numer, pod ktorym zapisano wartosc.
+fun config_append(prefix: Str, value: Str) -> Int [
+    let n = 1
+    while config_has(prefix + "." + (n as Str)) [
+        n = n + 1
+    ]
+    config_set(prefix + "." + (n as Str), value)
+    end n
+]
+
+!! Liczba kluczy numerowanych `prefiks.1`, `prefiks.2`, ... bez przerw.
+fun config_count(prefix: Str) -> Int [
+    let n = 0
+    while config_has(prefix + "." + ((n + 1) as Str)) [
+        n = n + 1
+    ]
+    end n
+]
+
+!! Wartosci kluczy numerowanych `prefiks.N` w kolejnosci numerow.
+fun config_list(prefix: Str) -> List<Str> [
+    let out: List<Str> = []
+    let n = 1
+    while config_has(prefix + "." + (n as Str)) [
+        out.push(config_get(prefix + "." + (n as Str), ""))
+        n = n + 1
+    ]
+    end out
+]
