@@ -51,6 +51,11 @@ const EV_SESSION_LOCK_REQUEST: Int = 95
 const EV_SESSION_LOCK_STATE: Int = 96
 const EV_PROCESS_EXIT: Int = 97
 const EV_ANIM_DONE: Int = 98
+!! a = powierzchnia, b = nowy tryb ograniczenia wskaznika (lock / confine).
+const EV_POINTER_CONSTRAINT: Int = 100
+!! Podlaczone / odlaczone urzadzenie wejsciowe: c = maska zdolnosci (tylko przy podlaczeniu), ev_text() = nazwa.
+const EV_INPUT_DEVICE_PLUGGED: Int = 101
+const EV_INPUT_DEVICE_UNPLUGGED: Int = 102
 
 !! Zrodla przewijania w EV_POINTER_AXIS (pole a).
 const AXIS_WHEEL: Int = 0
@@ -240,6 +245,15 @@ fun event_name(kind: Int) -> Str [
     ]
     if kind == EV_ANIM_DONE [
         end "anim_done"
+    ]
+    if kind == EV_POINTER_CONSTRAINT [
+        end "pointer_constraint"
+    ]
+    if kind == EV_INPUT_DEVICE_PLUGGED [
+        end "input_device_plugged"
+    ]
+    if kind == EV_INPUT_DEVICE_UNPLUGGED [
+        end "input_device_unplugged"
     ]
     if kind == EV_ACTIVE_TOPLEVEL [
         end "active_toplevel"
