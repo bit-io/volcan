@@ -1,0 +1,67 @@
+include <config>
+include <strings>
+include <compositor>
+
+!! Autostart: programy uruchamiane po starcie kompozytora.
+!!
+!! Klucze konfiguracji (numerowane od 1, bez przerw):
+!!   startup.env.1 = QT_QPA_PLATFORM=wayland        zmienna srodowiska dla uruchamianych potem programow
+!!   autostart.1   = waybar                         program do uruchomienia
+!!   autostart.2   = mako
+!! Programy z kodu (app_autostart) startuja przed tymi z pliku. Gdy nie ma zadnego, uruchamiany jest
+!! `fallback` (zwykle terminal), zeby po starcie na ekranie cos bylo.
+
+!! Ustawia zmienne srodowiska z startup.env.N (format NAZWA=WARTOSC); zwraca liczbe ustawionych.
+fun startup_apply_env() -> Int [
+    let done = 0
+    let env = config_list("startup.env")
+    let i = 0
+    while i < env.len() [
+        let kv = env[i].clone()
+        let eq = str_find(kv, "=", 0)
+        if eq > 0 [
+            compositor_setenv(str_sub(kv, 0, eq), str_sub(kv, eq + 1, str_len(kv)), true)
+            done = done + 1
+        ]
+        i = i + 1
+    ]
+    end done
+]
+
+!! Polecenia do uruchomienia: najpierw `from_code`, potem autostart.N z konfiguracji.
+fun startup_commands(from_code: List<Str>) -> List<Str> [
+    let out: List<Str> = []
+    let i = 0
+    while i < from_code.len() [
+        out.push(from_code[i].clone())
+        i = i + 1
+    ]
+    let cfg = config_list("autostart")
+    i = 0
+    while i < cfg.len() [
+        out.push(cfg[i].clone())
+        i = i + 1
+    ]
+    end out
+]
+
+!! Uruchamia wszystkie polecenia startowe (po ustawieniu startup.env.N); gdy lista jest pusta - `fallback`.
+!! Zwraca liczbe uruchomionych programow.
+fun startup_run(from_code: List<Str>, fallback: Str) -> Int [
+    startup_apply_env()
+    let cmds = startup_commands(from_code)
+    let started = 0
+    let i = 0
+    while i < cmds.len() [
+        if str_trim(cmds[i].clone()) != "" [
+            compositor_spawn(cmds[i].clone())
+            started = started + 1
+        ]
+        i = i + 1
+    ]
+    if started == 0 and fallback != "" [
+        compositor_spawn(fallback)
+        started = 1
+    ]
+    end started
+]
