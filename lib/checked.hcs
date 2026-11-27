@@ -3,6 +3,8 @@ include <ffi_ext>
 include <text>
 include <surface>
 include <output>
+include <layer>
+include <popup>
 
 !! Typowane uchwyty i bledy jako wartosci.
 !!
@@ -56,6 +58,16 @@ struct OutputResult [
 struct StrResult [
     status: Status,
     value: Str
+]
+
+struct IntResult [
+    status: Status,
+    value: Int
+]
+
+struct BoolResult [
+    status: Status,
+    value: Bool
 ]
 
 fun status_ok() -> Status [
@@ -165,6 +177,182 @@ fun out_name(o: OutputId) -> StrResult [
         end StrResult(st, "")
     ]
     end StrResult(st, s)
+]
+
+!! ---- dalsze operacje z kodem bledu: powierzchnie ----
+
+fun surf_move(s: SurfaceId, x: Int, y: Int) -> Status [
+    ffi_clear_error()
+    surface_move(s.id, x, y)
+    end status_last()
+]
+
+fun surf_raise(s: SurfaceId) -> Status [
+    ffi_clear_error()
+    surface_raise(s.id)
+    end status_last()
+]
+
+fun surf_mapped(s: SurfaceId) -> BoolResult [
+    ffi_clear_error()
+    let v = surface_mapped(s.id)
+    end BoolResult(status_last(), v)
+]
+
+fun surf_width(s: SurfaceId) -> IntResult [
+    ffi_clear_error()
+    let v = surface_width(s.id)
+    end IntResult(status_last(), v)
+]
+
+fun surf_height(s: SurfaceId) -> IntResult [
+    ffi_clear_error()
+    let v = surface_height(s.id)
+    end IntResult(status_last(), v)
+]
+
+!! Rodzic powierzchni (np. okna dialogowego); value == 0, gdy nie ma rodzica.
+fun surf_parent(s: SurfaceId) -> SurfaceResult [
+    ffi_clear_error()
+    let p = surface_parent(s.id)
+    let st = status_last()
+    if st.code != ST_OK [
+        end SurfaceResult(st, SurfaceId(0))
+    ]
+    end SurfaceResult(st, SurfaceId(p))
+]
+
+!! ---- okna toplevel ----
+
+fun tl_focus(t: ToplevelId) -> Status [
+    ffi_clear_error()
+    toplevel_focus(t.id)
+    end status_last()
+]
+
+fun tl_set_maximized(t: ToplevelId, enabled: Bool) -> Status [
+    ffi_clear_error()
+    toplevel_set_maximized(t.id, enabled)
+    end status_last()
+]
+
+fun tl_set_fullscreen(t: ToplevelId, enabled: Bool) -> Status [
+    ffi_clear_error()
+    toplevel_set_fullscreen(t.id, enabled)
+    end status_last()
+]
+
+fun tl_set_minimized(t: ToplevelId, enabled: Bool) -> Status [
+    ffi_clear_error()
+    toplevel_set_minimized(t.id, enabled)
+    end status_last()
+]
+
+fun tl_set_activated(t: ToplevelId, enabled: Bool) -> Status [
+    ffi_clear_error()
+    toplevel_set_activated(t.id, enabled)
+    end status_last()
+]
+
+fun tl_is_maximized(t: ToplevelId) -> BoolResult [
+    ffi_clear_error()
+    let v = toplevel_maximized(t.id)
+    end BoolResult(status_last(), v)
+]
+
+fun tl_is_fullscreen(t: ToplevelId) -> BoolResult [
+    ffi_clear_error()
+    let v = toplevel_fullscreen(t.id)
+    end BoolResult(status_last(), v)
+]
+
+!! ---- wyjscia (monitory) ----
+
+fun out_set_scale(o: OutputId, scale: Float) -> Status [
+    if scale < 0.25 or scale > 8.0 [
+        end status_error(ST_ARG, "skala wyjscia musi byc w zakresie 0.25 .. 8")
+    ]
+    ffi_clear_error()
+    output_set_scale(o.id, scale)
+    end status_last()
+]
+
+fun out_set_pos(o: OutputId, x: Int, y: Int) -> Status [
+    ffi_clear_error()
+    output_set_pos(o.id, x, y)
+    end status_last()
+]
+
+fun out_set_vsync(o: OutputId, enabled: Bool) -> Status [
+    ffi_clear_error()
+    output_set_vsync(o.id, enabled)
+    end status_last()
+]
+
+fun out_blank(o: OutputId, blank: Bool) -> Status [
+    ffi_clear_error()
+    output_blank(o.id, blank)
+    end status_last()
+]
+
+fun out_repaint(o: OutputId) -> Status [
+    ffi_clear_error()
+    output_repaint(o.id)
+    end status_last()
+]
+
+!! Ustawia tryb pracy (indeks z output_mode); bledny indeks daje ST_ARG, a odmowa sterownika ST_STATE.
+fun out_set_mode(o: OutputId, index: Int) -> Status [
+    if index < 0 or index >= output_mode_count(o.id) [
+        end status_error(ST_ARG, "indeks trybu poza zakresem")
+    ]
+    ffi_clear_error()
+    if not output_set_mode(o.id, index) [
+        let st = status_last()
+        if st.code == ST_OK [
+            end status_error(ST_STATE, "wyjscie odrzucilo tryb")
+        ]
+        end st
+    ]
+    end status_ok()
+]
+
+fun out_size(o: OutputId) -> IntResult [
+    ffi_clear_error()
+    let w = output_width(o.id)
+    let st = status_last()
+    if st.code != ST_OK [
+        end IntResult(st, 0)
+    ]
+    end IntResult(st, w)
+]
+
+!! ---- layer-shell i popupy ----
+
+fun layer_close_checked(h: Int) -> Status [
+    if h == 0 or ffi_surface_valid(h) == 0 [
+        end status_error(ST_HANDLE, "nieprawidlowy uchwyt powierzchni")
+    ]
+    ffi_clear_error()
+    layer_close(h)
+    end status_last()
+]
+
+fun popup_dismiss_checked(h: Int) -> Status [
+    if h == 0 or ffi_surface_valid(h) == 0 [
+        end status_error(ST_HANDLE, "nieprawidlowy uchwyt powierzchni")
+    ]
+    ffi_clear_error()
+    popup_dismiss(h)
+    end status_last()
+]
+
+!! Przeksztalca Status w tekst do logu: "ok" albo "kod: opis".
+fun status_text(s: Status) -> Str [
+    if s.code == ST_OK [
+        end "ok"
+    ]
+    end (s.code as Str) + ": " + s.message
 ]
 
 !! Ile razy wywolano funkcje shima z niewlasciwego watku (kontrakt jednowatkowy); powinno byc 0.
