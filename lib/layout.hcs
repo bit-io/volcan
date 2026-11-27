@@ -11,7 +11,13 @@ const LAYOUT_MONOCLE: Int = 3
 const LAYOUT_TABBED: Int = 4
 !! Stos: jedno okno na raz pod paskami tytulowymi ulozonymi jeden pod drugim.
 const LAYOUT_STACKED: Int = 5
-const LAYOUT_COUNT: Int = 6
+!! Dwindle: pierwszy podzial wg proporcji, dalsze zawsze po polowie, naprzemiennie pion/poziom (spirala).
+const LAYOUT_DWINDLE: Int = 6
+!! Centered master: pierwsze okno na srodku, kolejne na przemian po prawej i lewej stronie.
+const LAYOUT_CENTERED: Int = 7
+!! Scroll: okna obok siebie w tasmie, ktora przewija sie tak, by okno z fokusem bylo na srodku.
+const LAYOUT_SCROLL: Int = 8
+const LAYOUT_COUNT: Int = 9
 
 !! Wysokosc paska karty / tytulu w ukladach LAYOUT_TABBED i LAYOUT_STACKED.
 const LAYOUT_TAB_H: Int = 24
@@ -51,15 +57,20 @@ fun span_len(total: Int, count: Int, gap: Int, i: Int) -> Int [
     end base
 ]
 
-!! Poczatek (przesuniecie od krawedzi) i-tego odcinka.
+!! Poczatek (przesuniecie od krawedzi) i-tego odcinka. Wzor zamkniety zamiast petli po poprzednich odcinkach:
+!! O(1) zamiast O(i), a uklady wolaja to dla kazdego okna (master, grid, centered), wiec razem O(n) zamiast O(n^2).
 fun span_start(total: Int, count: Int, gap: Int, i: Int) -> Int [
-    let pos = 0
-    let k = 0
-    while k < i [
-        pos = pos + span_len(total, count, gap, k) + gap
-        k = k + 1
+    let usable = total - gap * (count - 1)
+    if usable < count [
+        usable = count
     ]
-    end pos
+    let base = usable / count
+    let rem = usable % count
+    let extra = i
+    if rem < i [
+        extra = rem
+    ]
+    end i * (base + gap) + extra
 ]
 
 !! Master po lewej (`master_permille` promili szerokosci), reszta w stosie po prawej.
@@ -195,8 +206,148 @@ fun layout_tabs(kind: Int, n: Int, area: Rect) -> List<Rect> [
     end out
 ]
 
-!! Wybiera uklad wg `kind` (LAYOUT_*). Zwraca dokladnie `n` prostokatow.
+!! Dwindle (spirala): okno 0 dostaje lewa czesc (pierwszy podzial wg `master_permille`), reszta jest dzielona
+!! dalej na przemian w poziomie i w pionie, od drugiego podzialu zawsze po polowie (nadmiar do drugiej czesci).
+!! Gdy dalszy podzial nie miesci sie w obszarze, pozostale okna dziela ostatni prostokat (nie wychodza poza obszar).
+fun layout_dwindle(n: Int, ax: Int, ay: Int, aw: Int, ah: Int, gap: Int, master_permille: Int) -> List<Rect> [
+    let out: List<Rect> = []
+    if n < 1 [
+        end out
+    ]
+    let x = ax
+    let y = ay
+    let w = aw
+    let h = ah
+    let i = 0
+    while i < n - 1 [
+        let permille = 500
+        if i == 0 [
+            permille = master_permille
+        ]
+        let room = w
+        if i % 2 == 1 [
+            room = h
+        ]
+        if room - gap < 2 [
+            !! Reszta obszaru jest za mala na kolejny podzial: pozostale okna dziela ostatni prostokat.
+            while i < n [
+                out.push(Rect(x, y, w, h))
+                i = i + 1
+            ]
+            end out
+        ]
+        if i % 2 == 0 [
+            let first = (w - gap) * permille / 1000
+            if first < 1 [
+                first = 1
+            ]
+            let rest = w - gap - first
+            if rest < 1 [
+                rest = 1
+            ]
+            out.push(Rect(x, y, first, h))
+            x = x + first + gap
+            w = rest
+        ] else [
+            let first = (h - gap) * permille / 1000
+            if first < 1 [
+                first = 1
+            ]
+            let rest = h - gap - first
+            if rest < 1 [
+                rest = 1
+            ]
+            out.push(Rect(x, y, w, first))
+            y = y + first + gap
+            h = rest
+        ]
+        i = i + 1
+    ]
+    out.push(Rect(x, y, w, h))
+    end out
+]
+
+!! Centered master: dla n == 1 pelny obszar, dla n == 2 jak master/stos, od n == 3 okno 0 na srodku
+!! (szerokosc wg `master_permille`), okna 1, 3, 5... po prawej, a 2, 4, 6... po lewej, kazda strona w stosie.
+fun layout_centered(n: Int, ax: Int, ay: Int, aw: Int, ah: Int, gap: Int, master_permille: Int) -> List<Rect> [
+    if n < 3 [
+        end layout_master_stack(n, ax, ay, aw, ah, gap, master_permille)
+    ]
+    let out: List<Rect> = []
+    let usable = aw - 2 * gap
+    let cw = usable * master_permille / 1000
+    if cw < 1 [
+        cw = 1
+    ]
+    let side = usable - cw
+    if side < 2 [
+        side = 2
+    ]
+    let right_w = side / 2
+    let left_w = side - right_w
+    let nr = n / 2
+    let nl = (n - 1) / 2
+    let cx = ax + left_w + gap
+    out.push(Rect(cx, ay, cw, ah))
+    let i = 1
+    while i < n [
+        if i % 2 == 1 [
+            let k = (i - 1) / 2
+            out.push(Rect(cx + cw + gap, ay + span_start(ah, nr, gap, k), right_w, span_len(ah, nr, gap, k)))
+        ] else [
+            let k = (i - 2) / 2
+            out.push(Rect(ax, ay + span_start(ah, nl, gap, k), left_w, span_len(ah, nl, gap, k)))
+        ]
+        i = i + 1
+    ]
+    end out
+]
+
+!! Scroll: kazde okno ma szerokosc `ratio_permille` obszaru, okna leza obok siebie z przerwa `gap`.
+!! Tasma przesuwa sie tak, by okno `focus_index` bylo na srodku, ale nie dalej niz jej poczatek i koniec.
+fun layout_scroll(n: Int, ax: Int, ay: Int, aw: Int, ah: Int, gap: Int, ratio_permille: Int, focus_index: Int) -> List<Rect> [
+    let out: List<Rect> = []
+    if n < 1 [
+        end out
+    ]
+    let w = aw * ratio_permille / 1000
+    if w < 1 [
+        w = 1
+    ]
+    let f = focus_index
+    if f < 0 [
+        f = 0
+    ]
+    if f > n - 1 [
+        f = n - 1
+    ]
+    let total = n * w + (n - 1) * gap
+    let offset = f * (w + gap) - (aw - w) / 2
+    let max_off = total - aw
+    if max_off < 0 [
+        max_off = 0
+    ]
+    if offset > max_off [
+        offset = max_off
+    ]
+    if offset < 0 [
+        offset = 0
+    ]
+    let i = 0
+    while i < n [
+        out.push(Rect(ax + i * (w + gap) - offset, ay, w, ah))
+        i = i + 1
+    ]
+    end out
+]
+
+!! Wybiera uklad wg `kind` (LAYOUT_*) przy fokusie na pierwszym oknie. Zwraca dokladnie `n` prostokatow.
 fun layout_compute(kind: Int, n: Int, area: Rect, gap: Int, master_permille: Int) -> List<Rect> [
+    end layout_compute_focus(kind, n, area, gap, master_permille, 0)
+]
+
+!! Jak layout_compute, ale z indeksem okna z fokusem (potrzebny ukladowi scroll; pozostale go ignoruja).
+fun layout_compute_focus(kind: Int, n: Int, area: Rect, gap: Int, master_permille: Int, focus_index: Int) -> List<Rect> [
     let ax = area.x
     let ay = area.y
     let aw = area.w
@@ -213,7 +364,77 @@ fun layout_compute(kind: Int, n: Int, area: Rect, gap: Int, master_permille: Int
     if kind == LAYOUT_TABBED or kind == LAYOUT_STACKED [
         end layout_stack_like(kind, n, ax, ay, aw, ah)
     ]
+    if kind == LAYOUT_DWINDLE [
+        end layout_dwindle(n, ax, ay, aw, ah, gap, master_permille)
+    ]
+    if kind == LAYOUT_CENTERED [
+        end layout_centered(n, ax, ay, aw, ah, gap, master_permille)
+    ]
+    if kind == LAYOUT_SCROLL [
+        end layout_scroll(n, ax, ay, aw, ah, gap, master_permille, focus_index)
+    ]
     end layout_master_stack(n, ax, ay, aw, ah, gap, master_permille)
+]
+
+!! Nazwa ukladu (do polecen, IPC i paska); odwrotnosc layout_from_name.
+fun layout_name(kind: Int) -> Str [
+    if kind == LAYOUT_COLUMNS [
+        end "columns"
+    ]
+    if kind == LAYOUT_GRID [
+        end "grid"
+    ]
+    if kind == LAYOUT_MONOCLE [
+        end "monocle"
+    ]
+    if kind == LAYOUT_TABBED [
+        end "tabbed"
+    ]
+    if kind == LAYOUT_STACKED [
+        end "stacked"
+    ]
+    if kind == LAYOUT_DWINDLE [
+        end "dwindle"
+    ]
+    if kind == LAYOUT_CENTERED [
+        end "centered"
+    ]
+    if kind == LAYOUT_SCROLL [
+        end "scroll"
+    ]
+    end "master"
+]
+
+!! Rodzaj ukladu z nazwy (takze aliasy: tile, stack, spiral, center); -1, gdy nazwa jest nieznana.
+fun layout_from_name(name: Str) -> Int [
+    if name == "master" or name == "tile" or name == "master-stack" [
+        end LAYOUT_MASTER_STACK
+    ]
+    if name == "columns" [
+        end LAYOUT_COLUMNS
+    ]
+    if name == "grid" [
+        end LAYOUT_GRID
+    ]
+    if name == "monocle" [
+        end LAYOUT_MONOCLE
+    ]
+    if name == "tabbed" [
+        end LAYOUT_TABBED
+    ]
+    if name == "stacked" or name == "stack" [
+        end LAYOUT_STACKED
+    ]
+    if name == "dwindle" or name == "spiral" [
+        end LAYOUT_DWINDLE
+    ]
+    if name == "centered" or name == "center" [
+        end LAYOUT_CENTERED
+    ]
+    if name == "scroll" [
+        end LAYOUT_SCROLL
+    ]
+    end -1
 ]
 
 !! Rozklada okna z listy uchwytow wg ukladu: ustawia rozmiar i pozycje
